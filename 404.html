@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="same-origin">
+<script>// רץ בתחילת כל דף: מפענח אותו בדפדפן של הסוקר, לפני שמשהו מצויר
+(function (data) {
+  var NAME = 'review-key', store = null, key = '';
+  try { store = window.localStorage; } catch (e) { /* אין גישה לאחסון */ }
+  var m = /^#([\w-]{43})$/.exec(location.hash);
+  if (m) {
+    key = m[1];
+    history.replaceState(null, '', location.pathname); // המפתח לא נשאר בשורת הכתובת
+  } else try { key = store.getItem(NAME) || ''; } catch (e) { /* ממשיכים בלי */ }
+  var bytes = function (s) {
+    return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); });
+  };
+  // ChaCha20, לפי RFC 8439
+  var chacha = function (k, nonce, input) {
+    var v = new DataView(k.buffer), n = new DataView(nonce.buffer), s = new Uint32Array(16), x = new Uint32Array(16), i, j, r;
+    s.set([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574]);
+    for (i = 0; i < 8; i++) s[4 + i] = v.getUint32(i * 4, true);
+    s[12] = 1;
+    for (i = 0; i < 3; i++) s[13 + i] = n.getUint32(i * 4, true);
+    var q = function (a, b, c, d) {
+      x[a] += x[b]; r = x[d] ^ x[a]; x[d] = r << 16 | r >>> 16;
+      x[c] += x[d]; r = x[b] ^ x[c]; x[b] = r << 12 | r >>> 20;
+      x[a] += x[b]; r = x[d] ^ x[a]; x[d] = r << 8 | r >>> 24;
+      x[c] += x[d]; r = x[b] ^ x[c]; x[b] = r << 7 | r >>> 25;
+    };
+    var out = new Uint8Array(input.length);
+    for (j = 0; j < input.length; j += 64, s[12]++) {
+      x.set(s);
+      for (i = 0; i < 10; i++) {
+        q(0, 4, 8, 12); q(1, 5, 9, 13); q(2, 6, 10, 14); q(3, 7, 11, 15);
+        q(0, 5, 10, 15); q(1, 6, 11, 12); q(2, 7, 8, 13); q(3, 4, 9, 14);
+      }
+      for (i = 0; i < 64 && j + i < input.length; i++) out[j + i] = input[j + i] ^ ((x[i >> 2] + s[i >> 2]) >>> (i % 4 * 8) & 255);
+    }
+    return out;
+  };
+  var html = '';
+  try {
+    var box = bytes(data);
+    html = new TextDecoder().decode(chacha(bytes(key), box.slice(0, 12), box.slice(12)));
+  } catch (e) { /* מפתח חסר או פגום */ }
+  if (html.slice(0, 15) === '<!DOCTYPE html>') {
+    if (m) try { store.setItem(NAME, key); } catch (e) { /* גלישה פרטית: המפתח תקף לדף הזה בלבד */ }
+    document.write(html);
+  } else {
+    document.write('<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f4f5;color:#3f3f46;font:1.125rem/1.7 Arial,sans-serif}main{padding:32px 20px;max-width:28em;text-align:center}h1{margin:0 0 12px;color:#18181b;font-size:1.75rem;line-height:1.3}p{margin:0}</style><body><main><h1>העותק הזה סגור</h1><p>כדי לפתוח אותו צריך את הקישור המלא שקיבלתם בהודעה. אם הוא לא נפתח, בקשו קישור חדש.</p></main>');
+  }
+})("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")</script>
+<noscript>כדי לפתוח את העותק צריך להפעיל JavaScript בדפדפן.</noscript>
